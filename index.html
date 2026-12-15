@@ -316,7 +316,7 @@
     <option value="BLACKOUT_PREMIUM">Blackout Premium</option>
     <option value="SUNSCREEN_PREMIUM">Sunscreen Premium</option>
     <option value="TRASLUCIDA">Translúcida</option>
-<option value="AMPLIADA_BLACKOUT_NEGRO">Colección Ampliada - Blackout negro</option>
+<option value="AMPLIADA_BLACKOUT_NEGRO">Blackout negro / Blackout beige</option>
 <option value="AMPLIADA_TRANSLUCIDA">Colección Ampliada - Translúcida</option>
 <option value="AMPLIADA_SUNSCREEN_1">Colección Ampliada - Sunscreen 1%</option>
 <option value="AMPLIADA_BLACKOUT_DECORATIVO">Colección Ampliada - Blackout decorativo</option>
@@ -820,10 +820,9 @@ calcularPrecioBandas: function(ancho, alto, soporte, cliente, tipoTela) {
       const colorLibre = document.getElementById("colorColeccionAmpliada");
 
 if (tipo === "AMPLIADA_BLACKOUT_NEGRO") {
-  color.style.display = "none";
-  colorLibre.style.display = "block";
-  colorLibre.value = "Negro";
-  colorLibre.readOnly = true;
+  color.style.display = "block";
+  colorLibre.style.display = "none";
+  colorLibre.value = "";
 } else if (tipo.startsWith("AMPLIADA_")) {
       colorLibre.readOnly = false;
   color.style.display = "none";
@@ -841,6 +840,11 @@ if (avisoColeccion) {
 }
       mecanismo.innerHTML = '<option value="">Seleccionar</option>';
       color.innerHTML = '<option value="">Seleccionar</option>';
+
+      if (tipo === "AMPLIADA_BLACKOUT_NEGRO") {
+        color.add(new Option("Negro", "Negro"));
+        color.add(new Option("Beige", "Beige"));
+      }
 
       if (tipo === "BLACKOUT_PLUS") {
         color.innerHTML = '<option value="BLANCO" selected>Blanco</option>';
@@ -1057,7 +1061,7 @@ return;
 
     const color =
   tipoTela === "AMPLIADA_BLACKOUT_NEGRO"
-    ? "Negro"
+    ? document.getElementById("color").value
     : tipoTela.startsWith("AMPLIADA_")
       ? document.getElementById("colorColeccionAmpliada").value.trim()
       : document.getElementById("color").value;
