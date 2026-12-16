@@ -350,6 +350,35 @@
     ¿Qué mecanismo corresponde? Ver tabla
   </a>
 
+  <div id="segundaCortina">
+      <h2>Segunda cortina (Doble Sistema)</h2>
+
+      <label for="tipoTela2">Tipo de tela de la segunda cortina</label>
+      <select id="tipoTela2" onchange="actualizarSegundaCortina()">
+        <option value="">Seleccionar</option>
+        <option value="SUNSCREEN_PREMIUM">Sunscreen Premium</option>
+        <option value="TRASLUCIDA">Translúcida</option>
+        <option value="AMPLIADA_TRANSLUCIDA">Colección Ampliada - Translúcida</option>
+        <option value="AMPLIADA_SUNSCREEN_1">Colección Ampliada - Sunscreen 1%</option>
+        <option value="AMPLIADA_SUNSCREEN_DECORATIVA">Colección Ampliada - Sunscreen decorativa</option>
+      </select>
+
+      <label for="color2">Color de la segunda cortina</label>
+      <select id="color2">
+        <option value="">Seleccionar</option>
+      </select>
+
+      <input id="color2Libre" type="text" placeholder="Escribí el color" style="display:none;">
+      <div id="avisoAmpliada2" style="display:none; margin-top:6px; font-size:13px;">Variedad sujeta a disponibilidad.</div>
+      <label for="mecanismo2Texto">Mecanismo segunda cortina</label>
+      <input
+        id="mecanismo2Texto"
+        type="text"
+        value="Automático según cortina 1"
+        disabled
+      >
+    </div>
+
   <button id="boton" type="button" onclick="calcular()">
     Calcular precio
   </button>
@@ -374,29 +403,6 @@
   placeholder="Escribí el color"
   style="display:none;"
 >
-    <div id="segundaCortina">
-      <h2>Segunda cortina (Doble Sistema)</h2>
-
-      <label for="tipoTela2">Tipo de tela de la segunda cortina</label>
-      <select id="tipoTela2" onchange="actualizarSegundaCortina()">
-        <option value="">Seleccionar</option>
-        <option value="SUNSCREEN_PREMIUM">Sunscreen Premium</option>
-        <option value="TRASLUCIDA">Translúcida</option>
-      </select>
-
-      <label for="color2">Color de la segunda cortina</label>
-      <select id="color2">
-        <option value="">Seleccionar</option>
-      </select>
-
-      <label for="mecanismo2Texto">Mecanismo segunda cortina</label>
-      <input
-        id="mecanismo2Texto"
-        type="text"
-        value="Automático según cortina 1"
-        disabled
-      >
-    </div>
 
     <label for="caida">Caída</label>
     <select id="caida">
@@ -692,6 +698,8 @@
         let failureCb = function() {};
 
         function executeCall(actionName, argsArray) {
+          const onSuccess = successCb;
+          const onFailure = failureCb;
           const params = new URLSearchParams();
           params.append("action", actionName);
           params.append("data", JSON.stringify(argsArray));
@@ -705,17 +713,17 @@
           .then(data => {
             
             if (data && data.ok === false) {
-              failureCb(new Error(data.error || "Ocurrió un error en el servidor."));
+              onFailure(new Error(data.error || "Ocurrió un error en el servidor."));
             } else if (data && data.precio !== undefined) {
-              successCb(data.precio);
+              onSuccess(data.precio);
             } else if (data && data.result !== undefined) {
-              successCb(data.result);
+              onSuccess(data.result);
             } else {
-              successCb(data);
+              onSuccess(data);
             }
           })
           .catch(err => {
-            failureCb(err || new Error("No se pudo conectar con el servidor de Google Script."));
+            onFailure(err || new Error("No se pudo conectar con el servidor de Google Script."));
           });
         }
 
@@ -806,10 +814,12 @@ calcularPrecioBandas: function(ancho, alto, soporte, cliente, tipoTela) {
       error.style.display = "block";
     }
 
+   let revisionRoller = 0;
    function invalidarCalculo() {
+  revisionRoller++;
   document.getElementById("resultado").style.display = "none";
   document.getElementById("datosPedido").style.display = "none";
-  document.getElementById("segundaCortina").style.display = "none";
+  prepararDatosPedido();
   ocultarError();
 }
 
@@ -936,18 +946,23 @@ if (tipo.startsWith("AMPLIADA_")) {
         inputMecanismo2.value =
           mec2Calculado === "38 PREMIUM"
             ? "38 Premium (automático)"
-            : "32 Premium (automático)";
+            : mec2Calculado === "32 PREMIUM" ? "32 Premium (automático)" : "Automático según cortina 1";
       } else {
         document.getElementById("tipoTela2").value = "";
-        document.getElementById("color2").innerHTML =
-          '<option value="">Seleccionar</option>';
+        actualizarSegundaCortina(false);
       }
     }
 
-    function actualizarSegundaCortina() {
+    function actualizarSegundaCortina(recalcular = true) {
       const tipo2 = document.getElementById("tipoTela2").value;
       const color2 = document.getElementById("color2");
-
+      const libre = document.getElementById("color2Libre");
+      const ampliada = tipo2.startsWith("AMPLIADA_");
+      color2.style.display = ampliada ? "none" : "block";
+      libre.style.display = ampliada ? "block" : "none";
+      libre.value = "";
+      document.getElementById("avisoAmpliada2").style.display = ampliada ? "block" : "none";
+      document.querySelector('label[for="color2"], label[for="color2Libre"]').htmlFor = ampliada ? "color2Libre" : "color2";
       color2.innerHTML = '<option value="">Seleccionar</option>';
 
       if (tipo2 === "SUNSCREEN_PREMIUM") {
@@ -963,9 +978,26 @@ if (tipo.startsWith("AMPLIADA_")) {
           '<option value="SB19">Natural SB19</option>' +
           '<option value="SB16">Piedra SB16</option>';
       }
+      if (recalcular) invalidarCalculo();
     }
 
-    function calcular() {
+    function leerPrecioRoller(precio) {
+      if (typeof precio === "number" && Number.isFinite(precio) && precio > 0) return precio;
+      const limpio = String(precio).trim().replace(/\s/g, "").replace(/^(?:ARS)?\$?/, "");
+      if (!/^\d+(?:\.\d{3})*(?:,\d{1,2})?$/.test(limpio)) throw new Error("El servidor no devolvió un precio válido.");
+      const monto = Number(limpio.replace(/\./g, "").replace(",", "."));
+      if (!Number.isFinite(monto) || monto <= 0) throw new Error("El servidor no devolvió un precio válido.");
+      return monto;
+    }
+
+    function solicitarPrecioSimple(mecanismo, ancho, alto, cliente, tipo) {
+      return new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)
+          .calcularPrecio(mecanismo, ancho, alto, false, cliente, tipo);
+      });
+    }
+
+    async function calcular() {
       const codigoCliente = obtenerCodigoClienteActual();
       const mecanismo = document.getElementById("mecanismo").value;
       const ancho = document.getElementById("ancho").value.trim();
@@ -978,78 +1010,53 @@ if (tipo.startsWith("AMPLIADA_")) {
       }
 
       const anchoNumero = parseFloat(ancho.replace(",", "."));
-
-    if (
-  (
-    tipoTela === "BLACKOUT_PLUS" ||
-    tipoTela === "TRASLUCIDA" ||
-    tipoTela === "AMPLIADA_TRANSLUCIDA" ||
-    tipoTela === "AMPLIADA_BLACKOUT_DECORATIVO"
-  ) &&
-  !isNaN(anchoNumero) &&
-  anchoNumero > 2.5
-) {
-invalidarCalculo();
-mostrarError(
-  "Esta tela se presenta en rollos de 2,50 m de ancho, por lo que el ancho final de la cortina no puede superar esa medida."
-);
-return;
-}
-
-      const dobleSistema =
-        document.getElementById("dobleSistema").checked;
-
+      const dobleSistema = document.getElementById("dobleSistema").checked;
+      const tipo2 = document.getElementById("tipoTela2").value;
+      const mecanismo2 = obtenerMecanismo2Calculado();
+      const telasLimitadas = ["BLACKOUT_PLUS", "TRASLUCIDA", "AMPLIADA_TRANSLUCIDA", "AMPLIADA_BLACKOUT_DECORATIVO"];
+      if ((telasLimitadas.includes(tipoTela) || (dobleSistema && telasLimitadas.includes(tipo2))) && anchoNumero > 2.5) {
+        invalidarCalculo();
+        mostrarError("Una de las telas seleccionadas se presenta en rollos de 2,50 m de ancho, por lo que el ancho final no puede superar esa medida.");
+        return;
+      }
       const boton = document.getElementById("boton");
       const resultado = document.getElementById("resultado");
-
       ocultarError();
       resultado.style.display = "none";
       document.getElementById("datosPedido").style.display = "none";
-
-      if (!mecanismo || !ancho || !alto) {
-        mostrarError("Completá mecanismo, ancho y alto.");
+      if (!mecanismo || !ancho || !alto || !tipoTela) {
+        mostrarError("Completá tipo de tela, mecanismo, ancho y alto.");
         return;
       }
-
+      if (dobleSistema && (!tipo2 || !mecanismo2)) {
+        mostrarError("Seleccioná la tela de la segunda cortina.");
+        return;
+      }
+      if (boton.disabled) return;
+      const revision = revisionRoller;
       boton.disabled = true;
       boton.textContent = "Calculando...";
-
-      google.script.run
-        .withSuccessHandler(function(precio) {
-          resultado.textContent = "Precio: " + precio;
-          resultado.style.display = "block";
-          document.getElementById("datosPedido").style.display = "block";
-            const dobleSistema = document.getElementById("dobleSistema").checked;
-  document.getElementById("segundaCortina").style.display =
-    dobleSistema ? "block" : "none";
-
-  const labelColor = document.querySelector('label[for="color"]');
-  if (labelColor) {
-    labelColor.textContent = dobleSistema
-      ? "Color de la primera cortina"
-      : "Color";
-  }
-          prepararDatosPedido();
-          boton.disabled = false;
-          boton.textContent = "Calcular precio";
-        })
-        .withFailureHandler(function(err) {
-          mostrarError(
-            err && err.message
-              ? err.message
-              : "No se pudo calcular el precio."
-          );
-          boton.disabled = false;
-          boton.textContent = "Calcular precio";
-        })
-        .calcularPrecio(
-          mecanismo,
-          ancho,
-          alto,
-          dobleSistema,
-          codigoCliente,
-          tipoTela
-        );
+      try {
+        const primero = await solicitarPrecioSimple(mecanismo, ancho, alto, codigoCliente, tipoTela);
+        if (revision !== revisionRoller) return;
+        let precio = primero;
+        if (dobleSistema) {
+          const segundo = await solicitarPrecioSimple(mecanismo2, ancho, alto, codigoCliente, tipo2);
+          if (revision !== revisionRoller) return;
+          const adicionalDoble = 12500;
+          precio = (leerPrecioRoller(primero) + leerPrecioRoller(segundo) + adicionalDoble)
+            .toLocaleString("es-AR", {style:"currency",currency:"ARS",maximumFractionDigits:0});
+        }
+        resultado.textContent = "Precio: " + precio;
+        resultado.style.display = "block";
+        document.getElementById("datosPedido").style.display = "block";
+        prepararDatosPedido();
+      } catch (err) {
+        if (revision === revisionRoller) mostrarError(err && err.message ? err.message : "No se pudo calcular el precio.");
+      } finally {
+        boton.disabled = false;
+        boton.textContent = "Calcular precio";
+      }
     }
 
     function agregarAlPedido() {
@@ -1100,8 +1107,10 @@ return;
         tipoTela2 =
           document.getElementById("tipoTela2").value;
 
-        color2 =
-          document.getElementById("color2").value;
+        color2 = tipoTela2.startsWith("AMPLIADA_")
+          ? document.getElementById("color2Libre").value.trim()
+          : textoSeleccionado("color2");
+        if (!tipoTela2.startsWith("AMPLIADA_") && !document.getElementById("color2").value) color2 = "";
 
         mecanismo2 =
           obtenerMecanismo2Calculado();
@@ -1129,9 +1138,7 @@ return;
         tipoTela2: dobleSistema
           ? textoSeleccionado("tipoTela2")
           : "",
-        color2: dobleSistema
-          ? textoSeleccionado("color2")
-          : "",
+        color2: dobleSistema ? color2 : "",
         mecanismo2: dobleSistema
           ? (
               mecanismo2 === "38 PREMIUM"
@@ -1158,8 +1165,7 @@ return;
       document.getElementById("dobleSistema").checked = false;
       document.getElementById("segundaCortina").style.display = "none";
       document.getElementById("tipoTela2").value = "";
-      document.getElementById("color2").innerHTML =
-        '<option value="">Seleccionar</option>';
+      actualizarSegundaCortina(false);
 
       document.getElementById("resultado").style.display = "none";
       document.getElementById("datosPedido").style.display = "none";
@@ -1199,7 +1205,7 @@ function actualizarResumenPedido() {
       if (p.dobleSistema === "Sí") {
         html +=
           "Segunda tela: " + p.tipoTela2 + "<br>" +
-          "Segundo color: " + p.color2 + "<br>" +
+          "Segundo color: " + String(p.color2).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])) + "<br>" +
           "Segundo mecanismo: " + p.mecanismo2 + "<br>";
       }
     }
