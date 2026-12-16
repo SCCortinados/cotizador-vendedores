@@ -479,6 +479,15 @@
 </div>
  
 
+  <div id="rielBandasPrueba" style="display:none;">
+    <label for="colorRielBandas">Color del riel</label>
+    <select id="colorRielBandas" onchange="invalidarCalculoBandas()">
+      <option value="">Seleccionar</option>
+      <option value="BLANCO">Blanco</option>
+      <option value="NEGRO">Negro</option>
+    </select>
+  </div>
+
   <label for="mecanismoBandas">Mecanismo</label>
   <select id="mecanismoBandas" disabled>
     <option value="A_CORDON" selected>A cordón</option>
@@ -1194,6 +1203,7 @@ function actualizarResumenPedido() {
     if (esBandas) {
       html +=
         "Soporte: " + p.soporte + "<br>" +
+        (p.colorRiel ? "Riel: " + p.colorRiel + "<br>" : "") +
         "Apertura: " + p.apertura + "<br>" +
         "Cadena: " + p.cadena + "<br>";
     } else {
@@ -1263,6 +1273,7 @@ function actualizarResumenPedido() {
         p.clienteObra +
         " | Soporte: " +
         p.soporte +
+        (p.colorRiel ? " | Riel: " + p.colorRiel : "") +
         " | Apertura: " +
         p.apertura +
         " | Cadena: " +
@@ -1474,7 +1485,47 @@ function actualizarResumenPedido() {
       document.getElementById("modalPedidos").style.display =
         "none";
     }
+    const opcionesOriginalesBandas = document.getElementById("tipoTelaBandas").innerHTML;
+    const gruposPruebaBandas = Object.freeze({
+      BLACKOUT_PREMIUM: 1, SUNSCREEN_PREMIUM: 1, GRUPO_2: 2,
+      SUNSCREEN_BICOLOR: 3, TRASLUCIDA: 4, BLACKOUT_CORDOBA_NEGRO: 5
+    });
+    let modoActualBandas = false;
+    let revisionBandas = 0;
+    let ultimaCotizacionBandas = null;
+
+    function esPruebaBandas() {
+      return obtenerCodigoClienteActual() === "YO";
+    }
+    function esColorLibreBandas(tipo) {
+      return tipo.startsWith("AMPLIADA_") ||
+        ["GRUPO_2", "SUNSCREEN_BICOLOR", "BLACKOUT_CORDOBA_NEGRO"].includes(tipo);
+    }
+    function actualizarModoBandas() {
+      const activo = esPruebaBandas();
+      document.getElementById("rielBandasPrueba").style.display = activo ? "block" : "none";
+      if (activo === modoActualBandas) return;
+      modoActualBandas = activo;
+      const sel = document.getElementById("tipoTelaBandas");
+      sel.innerHTML = activo ? [
+        '<option value="">Seleccionar</option>',
+        '<option value="BLACKOUT_PREMIUM">Blackout Premium</option>',
+        '<option value="SUNSCREEN_PREMIUM">Sunscreen Premium</option>',
+        '<option value="GRUPO_2">Grupo 2 (nombre a confirmar)</option>',
+        '<option value="SUNSCREEN_BICOLOR">Sunscreen bicolor</option>',
+        '<option value="TRASLUCIDA">Translúcida</option>',
+        '<option value="BLACKOUT_CORDOBA_NEGRO">Blackout Córdoba / Blackout negro</option>'
+      ].join("") : opcionesOriginalesBandas;
+      document.getElementById("colorRielBandas").value = "";
+      actualizarColoresBandas();
+      invalidarCalculoBandas();
+    }
+    document.getElementById("codigoClienteInput").addEventListener("input", function() {
+      actualizarModoBandas();
+      invalidarCalculoBandas();
+    });
     function cambiarCategoria() {
+  actualizarModoBandas();
   const categoria = document.getElementById("categoria").value;
   const formularioRoller = document.getElementById("formularioRoller");
   const formularioBandas = document.getElementById("formularioBandas");
@@ -1531,21 +1582,35 @@ function actualizarResumenPedido() {
     .obtenerCategoriasHabilitadas(codigo);
 }
     function calcularBandas() {
+  actualizarModoBandas();
   const codigoCliente = obtenerCodigoClienteActual();
   const ancho = document.getElementById("anchoBandas").value.trim();
   const alto = document.getElementById("altoBandas").value.trim();
   const soporte = document.getElementById("soporteBandas").value;
 const tipoTela = document.getElementById("tipoTelaBandas").value;
+  const prueba = esPruebaBandas();
+  const riel = document.getElementById("colorRielBandas").value;
+  const grupo = gruposPruebaBandas[tipoTela];
   if (!codigoCliente) {
     mostrarError("Ingresá el Código de cliente / Vendedor.");
     return;
   }
 
-  if (!ancho || !alto || !soporte) {
-    mostrarError("Completá ancho, alto y soporte.");
+  if (!ancho || !alto || !soporte || !tipoTela) {
+    mostrarError("Completá ancho, alto, soporte y tipo de tela.");
     return;
   }
-const altoNumero = parseFloat(alto.replace(",", "."));
+  if (prueba && (!grupo || !["BLANCO","NEGRO"].includes(riel))) {
+    mostrarError("Seleccioná el tipo de tela y el color del riel.");
+    return;
+  }
+  const anchoNumero = Number(ancho.replace(",", "."));
+  const altoNumero = Number(alto.replace(",", "."));
+  if (!Number.isFinite(anchoNumero) || !Number.isFinite(altoNumero) || anchoNumero <= 0 || altoNumero <= 0) {
+    mostrarError("Ingresá medidas válidas mayores a cero.");
+    return;
+  }
+  const telaParaCalculo = prueba ? "PRUEBA_BANDAS_" + grupo + "_" + riel : tipoTela;
 
 if (altoNumero > 3.50) {
   mostrarError("El alto ingresado supera el máximo recomendado de 3,50 m. Consultar con SC Cortinados para cotizar esta medida.");
@@ -1553,6 +1618,9 @@ if (altoNumero > 3.50) {
 }
   const boton = document.getElementById("botonBandas");
   const resultado = document.getElementById("resultadoBandas");
+  if (boton.disabled) return;
+  invalidarCalculoBandas();
+  const revision = revisionBandas;
 
   ocultarError();
   boton.disabled = true;
@@ -1560,33 +1628,41 @@ if (altoNumero > 3.50) {
 
   google.script.run
     .withSuccessHandler(function(precio) {
-      resultado.textContent = "Precio: " + precio;
-      resultado.style.display = "block";
-
-      document.getElementById("datosPedidoBandas").style.display = "block";
-
       boton.disabled = false;
       boton.textContent = "Calcular precio";
+      if (revision !== revisionBandas || codigoCliente !== obtenerCodigoClienteActual()) return;
+      try {
+        leerPrecioRoller(precio);
+      } catch(err) {
+        mostrarError("No se pudo obtener un precio válido de Bandas Verticales.");
+        return;
+      }
+      ultimaCotizacionBandas = {codigo: codigoCliente, ancho, alto, soporte, tipoTela, riel: prueba ? riel : ""};
+      resultado.textContent = "Precio: " + precio;
+      resultado.style.display = "block";
+      document.getElementById("datosPedidoBandas").style.display = "block";
     })
     .withFailureHandler(function(err) {
+      boton.disabled = false;
+      boton.textContent = "Calcular precio";
+      if (revision !== revisionBandas) return;
       mostrarError(
         err && err.message
           ? err.message
           : "No se pudo calcular el precio de Bandas Verticales."
       );
-
-      boton.disabled = false;
-      boton.textContent = "Calcular precio";
     })
     .calcularPrecioBandas(
       ancho,
       alto,
       soporte,
       codigoCliente,
-    tipoTela
+      telaParaCalculo
     );
 }
     function invalidarCalculoBandas() {
+  revisionBandas++;
+  ultimaCotizacionBandas = null;
   const resultado = document.getElementById("resultadoBandas");
   const datosPedido = document.getElementById("datosPedidoBandas");
 
@@ -1609,6 +1685,14 @@ aviso.style.display = tipo.startsWith("AMPLIADA_")
   ? "block"
   : "none";
 const colorLibre = document.getElementById("colorColeccionAmpliadaBandas");
+
+if (esPruebaBandas() && ["GRUPO_2", "SUNSCREEN_BICOLOR", "BLACKOUT_CORDOBA_NEGRO"].includes(tipo)) {
+  color.style.display = "none";
+  colorLibre.style.display = "block";
+  colorLibre.value = "";
+  colorLibre.readOnly = false;
+  return;
+}
 
 if (tipo === "AMPLIADA_BLACKOUT_NEGRO") {
   color.style.display = "none";
@@ -1662,7 +1746,7 @@ if (tipo === "AMPLIADA_BLACKOUT_NEGRO") {
 const color =
   tipoTela === "AMPLIADA_BLACKOUT_NEGRO"
     ? "Negro"
-    : tipoTela.startsWith("AMPLIADA_")
+    : esColorLibreBandas(tipoTela)
       ? document.getElementById("colorColeccionAmpliadaBandas").value.trim()
       : document.getElementById("colorBandas").value;
 
@@ -1674,6 +1758,15 @@ const color =
 
   const cadena =
     document.getElementById("cadenaBandas").value;
+  const riel = esPruebaBandas() ? document.getElementById("colorRielBandas").value : "";
+  const actual = ultimaCotizacionBandas;
+  if (!actual || actual.codigo !== obtenerCodigoClienteActual() ||
+      actual.ancho !== document.getElementById("anchoBandas").value.trim() ||
+      actual.alto !== document.getElementById("altoBandas").value.trim() ||
+      actual.tipoTela !== tipoTela || actual.soporte !== soporte || actual.riel !== riel) {
+    mostrarError("Calculá nuevamente el precio de bandas antes de agregar al pedido.");
+    return;
+  }
 
   if (
     !clienteObra ||
@@ -1698,6 +1791,7 @@ const color =
     color: color,
     mecanismo: "A cordón",
     soporte: textoSeleccionado("soporteBandas"),
+    colorRiel: riel,
     apertura: textoSeleccionado("aperturaBandas"),
     cadena: textoSeleccionado("cadenaBandas"),
     ancho: document.getElementById("anchoBandas").value.trim(),
