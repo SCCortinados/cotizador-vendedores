@@ -1520,9 +1520,19 @@ function actualizarResumenPedido() {
       actualizarColoresBandas();
       invalidarCalculoBandas();
     }
-    document.getElementById("codigoClienteInput").addEventListener("input", function() {
+    let temporizadorCategorias;
+    let revisionCategorias = 0;
+    const campoCodigoCategorias = document.getElementById("codigoClienteInput");
+    campoCodigoCategorias.addEventListener("input", function() {
       actualizarModoBandas();
       invalidarCalculoBandas();
+      revisionCategorias++;
+      clearTimeout(temporizadorCategorias);
+      temporizadorCategorias = setTimeout(cargarCategoriasHabilitadas, 300);
+    });
+    campoCodigoCategorias.addEventListener("change", function() {
+      clearTimeout(temporizadorCategorias);
+      cargarCategoriasHabilitadas();
     });
     function cambiarCategoria() {
   actualizarModoBandas();
@@ -1542,6 +1552,7 @@ function actualizarResumenPedido() {
 }
     function cargarCategoriasHabilitadas() {
   const codigo = obtenerCodigoClienteActual();
+  const revision = ++revisionCategorias;
 
   if (!codigo) {
     return;
@@ -1549,6 +1560,7 @@ function actualizarResumenPedido() {
 
   google.script.run
     .withSuccessHandler(function(permisos) {
+      if (revision !== revisionCategorias || codigo !== obtenerCodigoClienteActual()) return;
       const selector = document.getElementById("categoria");
 
       Array.from(selector.options).forEach(function(opcion) {
@@ -1573,6 +1585,7 @@ function actualizarResumenPedido() {
       cambiarCategoria();
     })
     .withFailureHandler(function(err) {
+      if (revision !== revisionCategorias || codigo !== obtenerCodigoClienteActual()) return;
       mostrarError(
         err && err.message
           ? err.message
